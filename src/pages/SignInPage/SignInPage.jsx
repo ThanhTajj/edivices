@@ -43,7 +43,7 @@ const SignInPage = () => {
     if (data?.status !== 'OK') return
     if (!data?.access_token) return
 
-    localStorage.setItem('access_token', data.access_token)
+    UserService.persistAccessToken(data.access_token)
 
     const decoded = decodeTokenSafe(data.access_token)
 

@@ -17,7 +17,7 @@ import Loading from '../../components/LoadingComponent/Loading'
 import ProductSection from '../../components/ProductSection/ProductSection'
 import { useNavigate } from 'react-router-dom'
 import {
-  ThunderboltOutlined, ArrowRightOutlined,
+  ArrowRightOutlined,
   CarOutlined, SafetyCertificateOutlined,
   ReloadOutlined, CustomerServiceOutlined
 } from '@ant-design/icons'
@@ -30,13 +30,6 @@ const HomePage = () => {
     const search = context?.queryKey && context?.queryKey[2]
     const res = await ProductService.getAllProduct(search, limit)
     return res
-  }
-
-  const fetchAllTypeProduct = async () => {
-    const res = await ProductService.getAllTypeProduct()
-    if (res?.status === 'OK') {
-      setTypeProducts(res?.data.map((item) => item.type))
-    }
   }
 
   const { isLoading, data: products } = useQuery(['products', limit], fetchProductAll, { retry: 3, retryDelay: 1000, keepPreviousData: true })
@@ -52,7 +45,7 @@ const HomePage = () => {
       ProductService.getAllTypeProduct(sortData?.value)
   })
 
-  const typeProducts = typeData?.data?.map(item => item.type) || []
+  const typeProducts = Array.isArray(typeData?.data) ? typeData.data : []
 
   return (
     <Loading isLoading={isLoading || loading}>
@@ -60,7 +53,7 @@ const HomePage = () => {
         <div style={{ width: '1310px', margin: '0 auto', backgroundColor: '#fff' }}>
           <WrapperTypeProduct>
             {typeProducts.map((item) => (
-              <TypeProduct name={item} key={item} />
+              <TypeProduct name={item} key={item._id || item.type} />
             ))}
           </WrapperTypeProduct>
         </div>
@@ -70,7 +63,6 @@ const HomePage = () => {
           <WrapperHero>
             <HeroContent>
               <HeroTag>
-                <ThunderboltOutlined />
                 Hàng mới vừa về
               </HeroTag>
               <HeroTitle>
@@ -132,11 +124,11 @@ const HomePage = () => {
           <div id="featured-products" style={{ marginTop: '40px' }}>
             {typeProducts.map((item) => (
               <ProductSection
-                key={item}
-                title={item}
+                key={item._id || item.type}
+                title={item.type}
                 products={products?.data?.filter(
                   (product) =>
-                    (product.type?.type || product.type) === item
+                    (product.type?.type || product.type) === item.type
                 ) || []}
               />
             ))}

@@ -1,5 +1,6 @@
 import React, { Fragment, useEffect, useState } from 'react'
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import DefaultComponent from './components/DefaultComponent/DefaultComponent'
 import { routes } from './routes'
 import { isJsonString } from './utils'
@@ -7,8 +8,10 @@ import jwt_decode from "jwt-decode";
 import * as UserService from './services/UserService'
 import { useDispatch, useSelector } from 'react-redux'
 import { resetUser, updateUser } from './redux/slides/userSlide'
+import { resetOrder } from './redux/slides/orderSlide'
 import Loading from './components/LoadingComponent/Loading'
 import ScrollToTop from './components/ScrollToTop/ScrollToTop'
+import * as message from './components/Message/Message'
 
 // Nếu là admin và không ở admin panel thì redirect thẳng vào /system/admin
 const AdminGuard = ({ children }) => {
@@ -26,71 +29,66 @@ const AdminGuard = ({ children }) => {
 
 function App() {
   const dispatch = useDispatch();
+  const queryClient = useQueryClient()
   const [isLoading, setIsLoading] = useState(true)
-  const user = useSelector((state) => state.user)
 
   useEffect(() => {
+    const uninstallInterceptors = UserService.setupAuthInterceptors(dispatch, () => {
+      dispatch(resetOrder())
+      queryClient.clear()
+    })
+
     const init = async () => {
-      const { storageData, decoded } = handleDecoded()
-      if (decoded?.id) {
-        await handleGetDetailsUser(decoded?.id, storageData)
-      }
-      setIsLoading(false)
-    }
-    init()
-  }, [])
-
-  const handleDecoded = () => {
-    const token = user?.access_token || localStorage.getItem('access_token')
-    if (!token) return { decoded: null, storageData: null }
-    try {
-      const parsedToken = isJsonString(token) ? JSON.parse(token) : token
-      const decoded = jwt_decode(parsedToken)
-      return { decoded, storageData: parsedToken }
-    } catch {
-      return { decoded: null, storageData: null }
-    }
-  }
-
-  UserService.axiosJWT.interceptors.request.use(
-    async (config) => {
-      const currentTime = new Date()
-      const { decoded } = handleDecoded()
-      let storageRefreshToken = localStorage.getItem('refresh_token')
-      if (!storageRefreshToken) {
-        return config
-      }
-      let refreshToken
       try {
-        refreshToken = JSON.parse(storageRefreshToken)
-      } catch {
-        return config
-      }
-      if (!refreshToken) return config
-      let decodedRefreshToken
-      try {
-        decodedRefreshToken = jwt_decode(refreshToken)
-      } catch {
-        return config
-      }
-      if (decoded?.exp < currentTime.getTime() / 1000) {
-        if (decodedRefreshToken?.exp > currentTime.getTime() / 1000) {
-          const data = await UserService.refreshToken(refreshToken)
-          config.headers['token'] = `Bearer ${data?.access_token}`
-        } else {
+        if (localStorage.getItem(UserService.AUTH_LOGGED_OUT_KEY) === 'true') {
+          localStorage.removeItem('access_token')
           dispatch(resetUser())
+          return
         }
-      }
-      return config
-    },
-    (err) => Promise.reject(err)
-  )
 
-  const handleGetDetailsUser = async (id, token) => {
-    let storageRefreshToken = localStorage.getItem('refresh_token')
-    const refreshToken = JSON.parse(storageRefreshToken)
-    const res = await UserService.getDetailsUser(id, token)
-    dispatch(updateUser({ ...res?.data, access_token: token, refreshToken: refreshToken}))
+        let token = localStorage.getItem('access_token')
+        let decoded = decodeTokenSafe(token)
+        if (!decoded?.id || decoded.exp <= Date.now() / 1000) {
+          const response = await UserService.refreshToken()
+          token = response?.access_token
+          decoded = decodeTokenSafe(token)
+          if (!token || !decoded?.id) {
+            throw new Error('Refresh response did not contain a valid access token')
+          }
+          UserService.persistAccessToken(token)
+          dispatch(updateUser({ access_token: token }))
+        }
+
+        const response = await UserService.getDetailsUser(decoded.id, token)
+        if (response?.status !== 'OK' || !response?.data) {
+          throw new Error('Unable to restore the user session')
+        }
+        dispatch(updateUser({ ...response.data, access_token: token }))
+      } catch (error) {
+        if (error.response?.status === 401) {
+          UserService.clearAccessToken()
+          dispatch(resetUser())
+          dispatch(resetOrder())
+          queryClient.clear()
+        } else {
+          message.error('Không thể khôi phục phiên đăng nhập. Vui lòng thử lại.')
+        }
+      } finally {
+        setIsLoading(false)
+      }
+    }
+
+    init()
+    return uninstallInterceptors
+  }, [dispatch, queryClient])
+
+  const decodeTokenSafe = (token) => {
+    try {
+      if (!token) return null
+      return jwt_decode(isJsonString(token) ? JSON.parse(token) : token)
+    } catch {
+      return null
+    }
   }
 
   return (

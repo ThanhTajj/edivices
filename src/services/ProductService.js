@@ -1,6 +1,18 @@
 import axios from "axios"
 import { axiosJWT } from "./UserService"
 
+const getProductTypeAuthHeaders = (access_token) => {
+  if (!access_token) {
+    return {}
+  }
+
+  const bearerToken = `Bearer ${access_token}`
+  return {
+    Authorization: bearerToken,
+    token: bearerToken
+  }
+}
+
 export const getAllProduct = async (search, limit) => {
   let url = `${process.env.REACT_APP_API_URL}/product/get-all?limit=${limit}`
 
@@ -26,8 +38,12 @@ export const getProductType = async (type, page = 0, limit = 10) => {
   return res.data
 }
 
-export const createProduct = async (data) => {
-    const res = await axios.post(`${process.env.REACT_APP_API_URL}/product/create`, data)
+export const createProduct = async (data, access_token) => {
+    const res = await axiosJWT.post(`${process.env.REACT_APP_API_URL}/product/create`, data, {
+        headers: {
+            token: `Bearer ${access_token}`,
+        }
+    })
     return res.data
 }
 
@@ -46,7 +62,7 @@ export const updateProduct = async (id, access_token, data) => {
 }
 
 export const rateProduct = async (id, access_token, data) => {
-  const res = await axios.post(
+  const res = await axiosJWT.post(
     `${process.env.REACT_APP_API_URL}/product/rate/${id}`,
     data,
     {
@@ -86,10 +102,13 @@ export const getAllTypeProduct = async (sortType) => {
   return res.data
 }
 
-export const updateProductType = async (id, data) => {
-  const res = await axios.put(
+export const updateProductType = async (id, data, access_token) => {
+  const res = await axiosJWT.put(
     `${process.env.REACT_APP_API_URL}/product/update-type/${id}`,
-    data
+    data,
+    {
+      headers: getProductTypeAuthHeaders(access_token)
+    }
   )
   return res.data
 }
@@ -109,7 +128,7 @@ export const searchProduct = async (keyword) => {
 }
 
 export const deleteReview = async (id, reviewId, token) => {
-  const res = await axios.delete(
+  const res = await axiosJWT.delete(
     `${process.env.REACT_APP_API_URL}/product/review/${id}`,
     {
       headers:{
@@ -120,20 +139,34 @@ export const deleteReview = async (id, reviewId, token) => {
   return res.data
 }
 
-export const createProductType = async (data) => {
-  const res = await axios.post(`${process.env.REACT_APP_API_URL}/product/create-type`, data)
+export const createProductType = async (data, access_token) => {
+  const res = await axiosJWT.post(
+    `${process.env.REACT_APP_API_URL}/product/create-type`,
+    data,
+    {
+      headers: getProductTypeAuthHeaders(access_token)
+    }
+  )
   return res.data
 }
 
-export const deleteProductType = async (id) => {
-  const res = await axios.delete(`${process.env.REACT_APP_API_URL}/product/delete-type/${id}`)
+export const deleteProductType = async (id, access_token) => {
+  const res = await axiosJWT.delete(
+    `${process.env.REACT_APP_API_URL}/product/delete-type/${id}`,
+    {
+      headers: getProductTypeAuthHeaders(access_token)
+    }
+  )
   return res.data
 }
 
-export const updateTypeSortSetting = async (value) => {
-  const res = await axios.put(
+export const updateTypeSortSetting = async (value, access_token) => {
+  const res = await axiosJWT.put(
     `${process.env.REACT_APP_API_URL}/product/type-sort-setting`,
-    { value }
+    { value },
+    {
+      headers: getProductTypeAuthHeaders(access_token)
+    }
   )
   return res.data
 }
@@ -145,7 +178,13 @@ export const getTypeSortSetting = async () => {
   return res.data
 }
 
-export const deleteManyProductType = async (ids) => {
-  const res = await axios.post(`${process.env.REACT_APP_API_URL}/product/delete-many-type`, { ids })
+export const deleteManyProductType = async (ids, access_token) => {
+  const res = await axiosJWT.post(
+    `${process.env.REACT_APP_API_URL}/product/delete-many-type`,
+    { ids },
+    {
+      headers: getProductTypeAuthHeaders(access_token)
+    }
+  )
   return res.data
 }

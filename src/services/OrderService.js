@@ -19,6 +19,9 @@ export const getOrderByUserId = async (id,access_token) => {
 }
 
 export const getDetailsOrder = async (id,access_token) => {
+  if (!access_token) {
+    throw new Error("Authentication is required to retrieve order details")
+  }
   const res = await axiosJWT.get(`${process.env.REACT_APP_API_URL}/order/get-details-order/${id}`, {
       headers: {
           token: `Bearer ${access_token}`,
@@ -27,16 +30,12 @@ export const getDetailsOrder = async (id,access_token) => {
   return res.data
 }
 
-export const cancelOrder = async (id, access_token, orderItems, userId) => {
+export const cancelOrder = async (id, access_token) => {
   const res = await axiosJWT.delete(
-    `${process.env.REACT_APP_API_URL}/order/cancel-order/${userId}`,
+    `${process.env.REACT_APP_API_URL}/order/cancel-order/${id}`,
     {
       headers: {
         token: `Bearer ${access_token}`,
-      },
-      data: {
-        orderItems,
-        orderId: id
       }
     }
   )

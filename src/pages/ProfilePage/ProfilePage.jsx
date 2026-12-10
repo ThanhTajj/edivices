@@ -91,7 +91,7 @@ const ProfilePage = () => {
         }
     }
     return (
-        <div style={{ width: '1310px', margin: '0 auto', height: '500px' }}>
+        <div style={{ width: '1310px', margin: '0 auto', height: '500px', marginBottom: '32px' }}>
             <Breadcrumb
                 style={{ padding: '16px 0', fontSize: '16px', fontWeight: '500' }}
                 items={[

@@ -20,7 +20,7 @@ const ProductDetailsPage = () => {
     enabled: !!sortData?.value
   })
 
-  const typeProducts = typeData?.data?.map(item => item.type) || []
+  const typeProducts = Array.isArray(typeData?.data) ? typeData.data : []
 
   const { id } = useParams()
   const navigate = useNavigate()
@@ -31,7 +31,7 @@ const ProductDetailsPage = () => {
           <WrapperTypeProduct>
             {typeProducts.map((item) => {
               return (
-                <TypeProduct style={{ backgroundColor: 'none', width: '100%' }} name={item} key={item} />
+                <TypeProduct style={{ backgroundColor: 'none', width: '100%' }} name={item} key={item._id || item.type} />
               )
             })}
           </WrapperTypeProduct>

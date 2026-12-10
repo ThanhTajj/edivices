@@ -57,7 +57,7 @@ Cổng giao tiếp:`
   const [form] = Form.useForm();
 
   const mutationCreateType = useMutationHooks(
-    (data) => ProductService.createProductType(data)
+    (data) => ProductService.createProductType(data, user?.access_token)
   )
 
   const mutation = useMutationHooks(
@@ -80,7 +80,7 @@ Cổng giao tiếp:`
         brand,
         countInStock,
         discount
-      })
+      }, user?.access_token)
       return res
     }
   )

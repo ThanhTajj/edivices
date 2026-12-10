@@ -1,29 +1,48 @@
 import React, { useState } from 'react'
-import { SectionBody, SectionHeader, SectionTitle, SectionSubtitle, ViewAllLink, WrapperButtonMore, WrapperSection, TitleWrapper } from './style'
+import { SectionBody, SectionHeader, SectionTitle, SectionSubtitle, ViewAllLink, WrapperButtonMore, WrapperSection, TitleWrapper, ProductTypeIconFrame } from './style'
 import CardComponent from '../CardComponent/CardComponent'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRightOutlined } from '@ant-design/icons'
+import ProductTypeIcon, { getProductTypeColor } from '../ProductTypeIcon/ProductTypeIcon'
 
-import {
-    LaptopOutlined,
-    MobileOutlined,
-    CustomerServiceOutlined,
-    ClockCircleOutlined,
-    TabletOutlined,
-    AppstoreOutlined,
-    ApiOutlined
-} from '@ant-design/icons'
+const getConsistentProductType = (products) => {
+    const types = products.map((product) => product?.type)
+    const firstType = types[0]
 
-const getIconForType = (type) => {
-    if (!type) return <AppstoreOutlined />;
-    const normType = type.toLowerCase()
-    if (normType.includes('latop') || normType.includes('laptop')) return <LaptopOutlined />
-    if (normType.includes('phone') || normType.includes('điện thoại')) return <MobileOutlined />
-    if (normType.includes('headphone') || normType.includes('tai nghe')) return <CustomerServiceOutlined />
-    if (normType.includes('watch') || normType.includes('đồng hồ')) return <ClockCircleOutlined />
-    if (normType.includes('tablet') || normType.includes('ipad')) return <TabletOutlined />
-    if (normType.includes('phụ kiện') || normType.includes('accessories')) return <ApiOutlined />
-    return <AppstoreOutlined />
+    if (!firstType || typeof firstType !== 'object' || Array.isArray(firstType)) {
+        return null
+    }
+
+    const getTypeKey = (type) => {
+        if (type?._id) return `id:${type._id}`
+        if (typeof type?.type === 'string' && type.type.trim()) {
+            return `name:${type.type.trim().toLowerCase()}`
+        }
+        return null
+    }
+    const getStringValue = (value) => typeof value === 'string' ? value : ''
+
+    const firstTypeKey = getTypeKey(firstType)
+    const firstName = typeof firstType.type === 'string' ? firstType.type.trim() : ''
+
+    if (
+        !firstTypeKey ||
+        !firstName ||
+        types.some((type) =>
+            !type ||
+            typeof type !== 'object' ||
+            Array.isArray(type) ||
+            getTypeKey(type) !== firstTypeKey ||
+            typeof type.type !== 'string' ||
+            type.type.trim() !== firstName ||
+            getStringValue(type.iconUrl) !== getStringValue(firstType.iconUrl) ||
+            getStringValue(type.color).toLowerCase() !== getStringValue(firstType.color).toLowerCase()
+        )
+    ) {
+        return null
+    }
+
+    return firstType
 }
 
 const ProductSection = ({ title, subtitle = "", products }) => {
@@ -38,13 +57,17 @@ const ProductSection = ({ title, subtitle = "", products }) => {
     if (!products || products.length === 0) return null;
 
     const visibleProducts = products?.slice(0, visibleCount)
+    const productType = getConsistentProductType(products)
+    const typeColor = getProductTypeColor(productType?.color)
 
     return (
         <WrapperSection>
             <SectionHeader>
                 <TitleWrapper>
                     <SectionTitle>
-                        <span style={{ marginRight: '8px', color: '#0f172a' }}>{getIconForType(title)}</span>
+                        <ProductTypeIconFrame $color={typeColor} data-testid="product-type-icon">
+                            <ProductTypeIcon iconUrl={productType?.iconUrl} />
+                        </ProductTypeIconFrame>
                         {title}
                     </SectionTitle>
                     <SectionSubtitle>{subtitle}</SectionSubtitle>

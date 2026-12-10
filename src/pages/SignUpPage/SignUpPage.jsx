@@ -46,7 +46,7 @@ const SignUpPage = () => {
     }
     if (data?.status === 'OK' && data?.access_token) {
       message.success('Đăng ký thành công!')
-      localStorage.setItem('access_token', data.access_token)
+      UserService.persistAccessToken(data.access_token)
       const decoded = decodeTokenSafe(data.access_token)
       if (decoded?.id) {
         handleGetDetailsUser(decoded.id, data.access_token)

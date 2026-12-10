@@ -6,14 +6,12 @@ import { useSelector } from 'react-redux';
 import { convertPrice } from '../../utils';
 import { WrapperItemOrder, WrapperListOrder, WrapperHeaderItem, WrapperFooterItem, WrapperContainer, WrapperStatus } from './style';
 import ButtonComponent from '../../components/ButtonComponent/ButtonComponent';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useMutationHooks } from '../../hooks/useMutationHook';
 import * as message from '../../components/Message/Message'
 import { Breadcrumb, Modal } from 'antd';
 
 const MyOrderPage = () => {
-  const location = useLocation()
-  const { state } = location
   const navigate = useNavigate()
   const fetchMyOrder = async () => {
     const res = await OrderService.getOrderByUserId(
@@ -32,17 +30,13 @@ const MyOrderPage = () => {
   const { isLoading, data } = queryOrder
 
   const handleDetailsOrder = (id) => {
-    navigate(`/details-order/${id}`, {
-      state: {
-        token: state?.token
-      }
-    })
+    navigate(`/details-order/${id}`)
   }
 
   const mutation = useMutationHooks(
     (data) => {
-      const { id, token, orderItems, userId } = data
-      const res = OrderService.cancelOrder(id, token, orderItems, userId)
+      const { id, token } = data
+      const res = OrderService.cancelOrder(id, token)
       return res
     }
   )
@@ -63,9 +57,7 @@ const MyOrderPage = () => {
         mutation.mutate(
           {
             id: order._id,
-            token: user?.access_token,
-            orderItems: order?.orderItems,
-            userId: user.id
+            token: user?.access_token
           },
           {
             onSuccess: () => {
@@ -176,7 +168,7 @@ const MyOrderPage = () => {
                       >{convertPrice(order?.totalPrice)}</span>
                     </div>
                     <div style={{ display: 'flex', gap: '10px' }}>
-                      {order.status !== 'DELIVERED' && order.status !== 'CANCELLED' && (
+                      {['PENDING', 'CONFIRMED'].includes(order.status) && (
                         <ButtonComponent
                           onClick={() => handleCanceOrder(order)}
                           size={40}

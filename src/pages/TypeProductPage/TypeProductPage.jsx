@@ -35,7 +35,7 @@ const TypeProductPage = () => {
     const fetchAllTypeProduct = async () => {
         const res = await ProductService.getAllTypeProduct()
         if (res?.status === 'OK') {
-            setTypeProducts(res?.data.map(item => item.type))
+            setTypeProducts(Array.isArray(res.data) ? res.data : [])
         }
     }
 
@@ -124,7 +124,7 @@ const TypeProductPage = () => {
                                 <TypeProduct
                                     style={{ backgroundColor: 'none', width: '100%' }}
                                     name={item}
-                                    key={item}
+                                    key={item._id || item.type}
                                 />
                             ))}
                         </WrapperTypeProduct>

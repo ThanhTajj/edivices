@@ -18,6 +18,21 @@ import { orderContant } from '../../contant'
 import PieChartComponent from './PieChart'
 import BarChartTopProducts from './BarChartTopProducts'
 
+const orderStatusTransitions = {
+  PENDING: ['CONFIRMED', 'CANCELLED'],
+  CONFIRMED: ['SHIPPING', 'CANCELLED'],
+  SHIPPING: ['DELIVERED'],
+  DELIVERED: [],
+  CANCELLED: []
+}
+
+const orderStatusOptions = [
+  { value: 'PENDING', label: 'Chờ xử lý' },
+  { value: 'CONFIRMED', label: 'Đã xác nhận' },
+  { value: 'SHIPPING', label: 'Đang giao' },
+  { value: 'DELIVERED', label: 'Đã giao' },
+  { value: 'CANCELLED', label: 'Đã hủy' }
+]
 
 const OrderAdmin = () => {
   const user = useSelector((state) => state?.user)
@@ -123,19 +138,19 @@ const OrderAdmin = () => {
   }
   const columns = [
     {
-      title: 'User name',
+      title: 'Tên người dùng',
       dataIndex: 'userName',
       sorter: (a, b) => a.userName.length - b.userName.length,
       ...getColumnSearchProps('userName')
     },
     {
-      title: 'Phone',
+      title: 'Số điện thoại',
       dataIndex: 'phone',
       sorter: (a, b) => a.phone.length - b.phone.length,
       ...getColumnSearchProps('phone')
     },
     {
-      title: 'Address',
+      title: 'Địa chỉ',
       dataIndex: 'address',
       sorter: (a, b) => a.address.length - b.address.length,
       ...getColumnSearchProps('address')
@@ -165,7 +180,7 @@ const OrderAdmin = () => {
       }
     },
     {
-      title: 'Status',
+      title: 'Trạng thái đơn hàng',
       dataIndex: 'status',
       render: (value, record) => (
         <Select
@@ -184,34 +199,34 @@ const OrderAdmin = () => {
 
             mutationUpdate.mutate(updatePayload)
           }}
-          options={[
-            { value: 'PENDING', label: 'Chờ xử lý' },
-            { value: 'CONFIRMED', label: 'Đã xác nhận' },
-            { value: 'SHIPPING', label: 'Đang giao' },
-            { value: 'DELIVERED', label: 'Đã giao' },
-            { value: 'CANCELLED', label: 'Đã hủy' }
-          ]}
+          options={orderStatusOptions.filter((option) =>
+            option.value === value || orderStatusTransitions[value]?.includes(option.value)
+          )}
         />
       )
     },
     {
-      title: 'Paid',
+      title: 'Trạng thái thanh toán',
       dataIndex: 'isPaid',
       render: (value, record) => (
         <Switch
           checked={value}
+          disabled={value || record.status === 'CANCELLED' || record.refunded}
           onChange={(checked) => {
+            if (!checked) {
+              return
+            }
             mutationUpdate.mutate({
               id: record._id,
               token: user?.access_token,
-              isPaid: checked,
+              isPaid: true,
             })
           }}
         />
       )
     },
     {
-      title: 'Refund',
+      title: 'Hoàn tiền',
       dataIndex: 'refunded',
       render: (_, record) => {
         if (record.refunded) {
@@ -239,13 +254,13 @@ const OrderAdmin = () => {
       }
     },
     {
-      title: 'Payment method',
+      title: 'Phương thức thanh toán',
       dataIndex: 'paymentMethod',
       sorter: (a, b) => a.paymentMethod.length - b.paymentMethod.length,
       ...getColumnSearchProps('paymentMethod')
     },
     {
-      title: 'Total price',
+      title: 'Tổng giá',
       dataIndex: 'totalPrice',
       sorter: (a, b) => a.totalPrice.length - b.totalPrice.length,
       ...getColumnSearchProps('totalPrice')

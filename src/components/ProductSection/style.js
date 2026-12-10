@@ -20,10 +20,33 @@ export const TitleWrapper = styled.div`
 `
 
 export const SectionTitle = styled.h2`
+    display: flex;
+    align-items: center;
+    gap: 8px;
     color: #0f172a;
     font-weight: 800;
     font-size: 28px;
     margin: 0;
+`
+
+export const ProductTypeIconFrame = styled.span`
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    background-color: ${(props) => props.$color};
+    color: #0f172a;
+    font-size: 20px;
+
+    img {
+        display: block;
+        width: 24px;
+        height: 24px;
+        object-fit: contain;
+    }
 `
 
 export const SectionSubtitle = styled.p`

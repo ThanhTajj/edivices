@@ -3,7 +3,7 @@ import { Input, Button } from "antd"
 import * as ProductService from "../../services/ProductService"
 import * as message from "../Message/Message"
 
-const OrderCell = ({ value, record, queryClient }) => {
+const OrderCell = ({ value, record, queryClient, accessToken }) => {
   const [orderValue, setOrderValue] = useState(value)
   const [loading, setLoading] = useState(false)
 
@@ -19,18 +19,24 @@ const OrderCell = ({ value, record, queryClient }) => {
 
       setLoading(true)
 
-      const res = await ProductService.updateProductType(record._id, {
-        order: Number(orderValue)
-      })
+      const res = await ProductService.updateProductType(
+        record._id,
+        {
+          order: Number(orderValue)
+        },
+        accessToken
+      )
 
       if (res?.status === "OK") {
+        await queryClient.invalidateQueries({
+          queryKey: ["product-types"],
+        })
         message.success("Cập nhật thứ tự thành công")
-        queryClient.invalidateQueries(["product-types"])
       } else {
-        message.error("Cập nhật thất bại")
+        message.error(res?.message || "Cập nhật thất bại")
       }
     } catch (error) {
-      message.error("Có lỗi xảy ra")
+      message.error(error?.response?.data?.message || "Có lỗi xảy ra")
     } finally {
       setLoading(false)
     }

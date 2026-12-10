@@ -25,7 +25,7 @@ export const IconWrapper = styled.div`
   width: 48px;
   height: 48px;
   border-radius: 12px;
-  background-color: ${props => props.color || '#f1f5f9'};
+  background-color: ${props => props.$color};
   display: flex;
   align-items: center;
   justify-content: center;

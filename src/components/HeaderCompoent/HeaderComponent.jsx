@@ -4,7 +4,6 @@ import { WrapperContentPopup, WrapperHeader, WrapperHeaderAccount, WrapperTextHe
 import {
   UserOutlined,
   ShoppingCartOutlined,
-  ThunderboltFilled
 } from '@ant-design/icons';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
@@ -13,12 +12,14 @@ import { resetUser } from '../../redux/slides/userSlide'
 import Loading from '../LoadingComponent/Loading';
 import { resetOrder } from '../../redux/slides/orderSlide';
 import * as message from '../Message/Message'
+import { useQueryClient } from '@tanstack/react-query'
 
 const HeaderComponent = ({ isHiddenSearch = false, isHiddenCart = false }) => {
   const navigate = useNavigate()
   const location = useLocation()
   const user = useSelector((state) => state.user)
   const dispatch = useDispatch()
+  const queryClient = useQueryClient()
   const [userName, setUserName] = useState('')
   const [userAvatar, setUserAvatar] = useState('')
   const [isOpenPopup, setIsOpenPopup] = useState(false)
@@ -31,13 +32,19 @@ const HeaderComponent = ({ isHiddenSearch = false, isHiddenCart = false }) => {
 
   const handleLogout = async () => {
     setLoading(true)
-    await UserService.logoutUser()
-    localStorage.removeItem('access_token')
+    UserService.clearAccessToken()
+    queryClient.clear()
     dispatch(resetUser())
     dispatch(resetOrder())
-    setLoading(false)
-    message.success('Đăng xuất thành công')
-    navigate('/')
+    try {
+      await UserService.logoutUser()
+      message.success('Đăng xuất thành công')
+    } catch (error) {
+      message.error(error?.response?.data?.message || 'Không thể kết nối máy chủ để đăng xuất')
+    } finally {
+      setLoading(false)
+      navigate('/')
+    }
   }
 
   useEffect(() => {
@@ -80,19 +87,6 @@ const HeaderComponent = ({ isHiddenSearch = false, isHiddenCart = false }) => {
     <div style={{ width: '100%', display: 'flex', background: '#ffffff', justifyContent: 'center', borderBottom: '1px solid #f0f0f0' }}>
       <WrapperHeader>
         <WrapperTextHeader to='/'>
-          <div style={{
-            width: '32px',
-            height: '32px',
-            background: '#3b82f6',
-            borderRadius: '8px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: 'white',
-            transform: 'rotate(-10deg)'
-          }}>
-            <ThunderboltFilled style={{ fontSize: '18px' }} />
-          </div>
           Edivices
         </WrapperTextHeader>
 
