@@ -1,15 +1,35 @@
 import axios, { AxiosError } from 'axios'
 import {
   AUTH_LOGGED_OUT_KEY,
+  AUTH_SESSION_CHANGED_KEY,
   axiosJWT,
   clearAccessToken,
+  getCurrentUserDetails,
   loginUser,
   logoutUser,
   persistAccessToken,
   refreshToken,
   signupUser,
-  setupAuthInterceptors
+  setupAuthInterceptors,
+  setupLogoutStorageListener,
+  setupSessionChangeStorageListener
 } from './UserService'
+
+const userAccessToken = 'eyJhbGciOiJub25lIn0.eyJpZCI6InVzZXItMSJ9.signature'
+
+const createUserDetailsResponse = (config, isAdmin = false) => {
+  const id = config.url.split('/').pop()
+  return {
+    data: {
+      status: 'OK',
+      data: { _id: id, isAdmin, name: 'Test user' }
+    },
+    status: 200,
+    statusText: 'OK',
+    headers: {},
+    config
+  }
+}
 
 const createUnauthorizedError = (config) => {
   const response = {
@@ -20,6 +40,17 @@ const createUnauthorizedError = (config) => {
     data: { status: 'ERR' }
   }
   return new AxiosError('Unauthorized', AxiosError.ERR_BAD_REQUEST, config, null, response)
+}
+
+const createForbiddenError = (config) => {
+  const response = {
+    status: 403,
+    statusText: 'Forbidden',
+    headers: {},
+    config,
+    data: { status: 'ERR' }
+  }
+  return new AxiosError('Forbidden', AxiosError.ERR_BAD_REQUEST, config, null, response)
 }
 
 describe('cookie-backed access token refresh', () => {
@@ -101,6 +132,9 @@ describe('cookie-backed access token refresh', () => {
     }))
     const observedTokens = []
     axiosJWT.defaults.adapter = (config) => {
+      if (config.url.includes('/user/get-details/')) {
+        return Promise.resolve(createUserDetailsResponse(config, true))
+      }
       const requestToken = config.headers.get('token')
       observedTokens.push(requestToken)
       if (requestToken === 'Bearer expired-access') {
@@ -122,16 +156,61 @@ describe('cookie-backed access token refresh', () => {
     ])
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(postSpy).toHaveBeenCalledTimes(1)
-    resolveRefresh({ data: { status: 'OK', access_token: 'renewed-access' } })
+    resolveRefresh({ data: { status: 'OK', access_token: userAccessToken } })
 
     await expect(requests).resolves.toHaveLength(2)
-    expect(observedTokens.filter((token) => token === 'Bearer renewed-access')).toHaveLength(2)
-    expect(localStorage.getItem('access_token')).toBe('renewed-access')
+    expect(observedTokens.filter((token) => token === `Bearer ${userAccessToken}`)).toHaveLength(2)
+    expect(localStorage.getItem('access_token')).toBe(userAccessToken)
     expect(localStorage.getItem('refresh_token')).toBeNull()
     expect(dispatch).toHaveBeenCalledWith({
       type: 'user/updateAccessToken',
-      payload: 'renewed-access'
+      payload: userAccessToken
     })
+  })
+
+  test('refresh requests use the browser cross-tab lock when it is available', async () => {
+    persistAccessToken('expired-access')
+    const originalLocks = Object.getOwnPropertyDescriptor(navigator, 'locks')
+    const requestLock = jest.fn((name, callback) => callback())
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: { request: requestLock }
+    })
+    postSpy = jest.spyOn(axios, 'post').mockResolvedValue({
+      data: { status: 'OK', access_token: userAccessToken }
+    })
+    axiosJWT.defaults.adapter = (config) => {
+      if (config.url.includes('/user/get-details/')) {
+        return Promise.resolve(createUserDetailsResponse(config, true))
+      }
+      if (config.headers.get('token') === 'Bearer expired-access') {
+        return Promise.reject(createUnauthorizedError(config))
+      }
+      return Promise.resolve({
+        data: { status: 'OK' },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config
+      })
+    }
+    uninstallInterceptors = setupAuthInterceptors(dispatch)
+
+    try {
+      await expect(axiosJWT.get('/protected')).resolves.toMatchObject({
+        status: 200
+      })
+      expect(requestLock).toHaveBeenCalledWith(
+        'edivices-refresh-token',
+        expect.any(Function)
+      )
+    } finally {
+      if (originalLocks) {
+        Object.defineProperty(navigator, 'locks', originalLocks)
+      } else {
+        delete navigator.locks
+      }
+    }
   })
 
   test('failed refresh rejects the original request and clears local session state', async () => {
@@ -159,5 +238,123 @@ describe('cookie-backed access token refresh', () => {
 
     expect(localStorage.getItem('access_token')).toBeNull()
     expect(localStorage.getItem(AUTH_LOGGED_OUT_KEY)).toBe('true')
+  })
+
+  test('logout storage event clears the local access token without rebroadcasting', () => {
+    persistAccessToken('old-access')
+    localStorage.setItem(AUTH_LOGGED_OUT_KEY, 'true')
+    const onLogout = jest.fn()
+    const uninstallListener = setupLogoutStorageListener(onLogout)
+
+    try {
+      window.dispatchEvent(new StorageEvent('storage', {
+        key: AUTH_LOGGED_OUT_KEY,
+        newValue: 'true'
+      }))
+
+      expect(localStorage.getItem('access_token')).toBeNull()
+      expect(localStorage.getItem(AUTH_LOGGED_OUT_KEY)).toBe('true')
+      expect(onLogout).toHaveBeenCalledTimes(1)
+    } finally {
+      uninstallListener()
+    }
+  })
+
+  test('refresh revalidates the same account role from backend user details', async () => {
+    persistAccessToken('expired-access')
+    postSpy = jest.spyOn(axios, 'post').mockResolvedValue({
+      data: { status: 'OK', access_token: userAccessToken }
+    })
+    const onUserRevalidated = jest.fn()
+    axiosJWT.defaults.adapter = (config) => {
+      if (config.url.includes('/user/get-details/')) {
+        return Promise.resolve(createUserDetailsResponse(config, false))
+      }
+      if (config.headers.get('token') === 'Bearer expired-access') {
+        return Promise.reject(createUnauthorizedError(config))
+      }
+      return Promise.resolve({
+        data: { status: 'OK' },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config
+      })
+    }
+    uninstallInterceptors = setupAuthInterceptors(dispatch, undefined, {
+      getCurrentUser: () => ({ id: 'user-1', isAdmin: true }),
+      onUserRevalidated
+    })
+
+    await expect(axiosJWT.get('/protected')).resolves.toMatchObject({ status: 200 })
+
+    expect(onUserRevalidated).toHaveBeenCalledWith(
+      expect.objectContaining({ _id: 'user-1', isAdmin: false }),
+      userAccessToken,
+      expect.objectContaining({ source: 'refresh' })
+    )
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'user/updateAccessToken',
+      payload: userAccessToken
+    })
+  })
+
+  test('a 403 revalidates role and invokes the downgrade handler without retrying the admin request', async () => {
+    persistAccessToken(userAccessToken)
+    const onUserRevalidated = jest.fn()
+    axiosJWT.defaults.adapter = (config) => {
+      if (config.url.includes('/user/get-details/')) {
+        return Promise.resolve(createUserDetailsResponse(config, false))
+      }
+      return Promise.reject(createForbiddenError(config))
+    }
+    uninstallInterceptors = setupAuthInterceptors(dispatch, undefined, {
+      getCurrentUser: () => ({ id: 'user-1', isAdmin: true }),
+      onUserRevalidated
+    })
+
+    await expect(axiosJWT.get('/admin/users')).rejects.toMatchObject({
+      response: { status: 403 }
+    })
+
+    expect(onUserRevalidated).toHaveBeenCalledWith(
+      expect.objectContaining({ _id: 'user-1', isAdmin: false }),
+      userAccessToken,
+      expect.objectContaining({ source: 'forbidden' })
+    )
+  })
+
+  test('session restoration uses current backend role rather than the access-token claim', async () => {
+    axiosJWT.defaults.adapter = jest.fn((config) => (
+      Promise.resolve(createUserDetailsResponse(config, false))
+    ))
+
+    await expect(getCurrentUserDetails(userAccessToken)).resolves.toMatchObject({
+      _id: 'user-1',
+      isAdmin: false
+    })
+    expect(axiosJWT.defaults.adapter).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: 'http://api.test/user/get-details/user-1',
+        _authRetry: true,
+        _skipRoleRevalidation: true
+      })
+    )
+  })
+
+  test('session-change storage events notify other tabs to revalidate', () => {
+    const onSessionChange = jest.fn()
+    const uninstallListener = setupSessionChangeStorageListener(onSessionChange)
+
+    try {
+      window.dispatchEvent(new StorageEvent('storage', {
+        key: AUTH_SESSION_CHANGED_KEY,
+        newValue: 'role-change'
+      }))
+
+      expect(onSessionChange).toHaveBeenCalledTimes(1)
+    } finally {
+      uninstallListener()
+    }
   })
 })

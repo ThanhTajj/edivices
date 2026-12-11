@@ -17,6 +17,7 @@ import { useSelector } from 'react-redux'
 import { orderContant } from '../../contant'
 import PieChartComponent from './PieChart'
 import BarChartTopProducts from './BarChartTopProducts'
+import { ADMIN_QUERY_KEYS } from '../../services/AdminQueryCache'
 
 const orderStatusTransitions = {
   PENDING: ['CONFIRMED', 'CANCELLED'],
@@ -40,7 +41,7 @@ const OrderAdmin = () => {
     const res = await OrderService.getAllOrder(user?.access_token)
     return res
   }
-  const queryOrder = useQuery({ queryKey: ['orders'], queryFn: getAllOrder })
+  const queryOrder = useQuery({ queryKey: ADMIN_QUERY_KEYS.orders, queryFn: getAllOrder })
   const { isLoading: isLoadingOrders, data: orders } = queryOrder
   const getColumnSearchProps = (dataIndex) => ({
     filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }) => (

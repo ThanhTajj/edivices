@@ -118,7 +118,6 @@ h6 {
   color: #333;
 }
 
-/* Custom overwrites for search bar */
 .search-input-no-border-radius {
   border-top-right-radius: 0 !important;
   border-bottom-right-radius: 0 !important;

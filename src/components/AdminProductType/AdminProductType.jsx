@@ -24,6 +24,7 @@ import * as ProductService from "../../services/ProductService";
 import TableComponent from "../TableComponent/TableComponent";
 import * as message from "../Message/Message";
 import OrderCell from "../OrderCell/OrderCell";
+import { ADMIN_QUERY_KEYS } from "../../services/AdminQueryCache";
 
 const DEFAULT_COLOR = "#f1f5f9";
 const MAX_ICON_SIZE = 2 * 1024 * 1024;
@@ -55,13 +56,13 @@ const AdminProductType = () => {
   };
 
   const { data, isLoading } = useQuery({
-    queryKey: ["product-types", sortType],
+    queryKey: [...ADMIN_QUERY_KEYS.productTypes, sortType],
     queryFn: fetchTypes,
   });
 
   const refreshTypes = () => {
     queryClient.invalidateQueries({
-      queryKey: ["product-types"],
+      queryKey: ADMIN_QUERY_KEYS.productTypes,
     });
   };
 

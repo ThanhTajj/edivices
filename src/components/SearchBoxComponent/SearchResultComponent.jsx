@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import * as ProductService from '../../services/ProductService'
 import { SearchBoxWrapper, SearchItem } from './style'
+import { getProductSearchKeywordError } from '../../utils/productSearch'
 
 const SearchResultComponent = ({ keyword, onClose }) => {
   const navigate = useNavigate()
@@ -25,13 +26,22 @@ const SearchResultComponent = ({ keyword, onClose }) => {
     }
   }, [onClose])
 
-  const { data, isLoading } = useQuery(
+  const keywordError = getProductSearchKeywordError(keyword)
+  const { data, isLoading, isError, error } = useQuery(
     ['search-product', keyword],
     () => ProductService.searchProduct(keyword),
-    { enabled: !!keyword }
+    { enabled: !keywordError }
   )
 
-  if (!keyword) return null
+  if (typeof keyword !== 'string' || !keyword.trim()) return null
+
+  if (keywordError || isError) {
+    return (
+      <SearchBoxWrapper ref={wrapperRef} role="alert">
+        {error?.response?.data?.message || keywordError || 'Không thể tìm kiếm sản phẩm'}
+      </SearchBoxWrapper>
+    )
+  }
 
   if (isLoading) {
     return (

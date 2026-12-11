@@ -18,6 +18,9 @@ export const userSlide = createSlice({
     reducers: {
         updateUser: (state, action) => {
             const { name = '', email = '', access_token = '', address = '', phone = '', avatar = '', _id = '', isAdmin, city = '' } = action.payload
+            if (_id && state.id && _id !== state.id) {
+                Object.assign(state, initialState)
+            }
             state.name = name ? name : state.name;
             state.email = email ? email : state.email;
             state.address = address ? address : state.address;
@@ -25,7 +28,7 @@ export const userSlide = createSlice({
             state.avatar = avatar ? avatar : state.avatar;
             state.id = _id ? _id : state.id
             state.access_token = access_token ? access_token : state.access_token;
-            state.isAdmin = isAdmin ? isAdmin : state.isAdmin;
+            state.isAdmin = isAdmin === undefined ? state.isAdmin : Boolean(isAdmin);
             state.city = city ? city : state.city;
         },
         updateAccessToken: (state, action) => {

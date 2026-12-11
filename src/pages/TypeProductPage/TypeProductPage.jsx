@@ -19,6 +19,7 @@ const TypeProductPage = () => {
 
     const [products, setProducts] = useState([])
     const [loading, setLoading] = useState(false)
+    const [searchError, setSearchError] = useState('')
     const [panigate, setPanigate] = useState({
         page: 0,
         limit: 10,
@@ -45,6 +46,7 @@ const TypeProductPage = () => {
 
     const fetchProducts = async () => {
         setLoading(true)
+        setSearchError('')
         let res
 
         try {
@@ -69,6 +71,13 @@ const TypeProductPage = () => {
                     total: res.total || 0
                 }))
             }
+        } catch (error) {
+            setProducts([])
+            setSearchError(
+                error.response?.status === 400
+                    ? error.response.data?.message || 'Từ khóa tìm kiếm không hợp lệ'
+                    : 'Không thể tải sản phẩm. Vui lòng thử lại.'
+            )
         } finally {
             setLoading(false)
         }
@@ -141,6 +150,11 @@ const TypeProductPage = () => {
                         </WrapperNavbar>
 
                         <Col span={20}>
+                            {searchError && (
+                                <div role="alert" style={{ color: '#cf1322', padding: '8px 0' }}>
+                                    {searchError}
+                                </div>
+                            )}
                             <WrapperProducts>
                                 {products
                                     .filter(pro => {

@@ -14,6 +14,7 @@ import { useSelector } from 'react-redux';
 import { useQueries } from '@tanstack/react-query';
 import { Navigate } from 'react-router-dom';
 import AdminProductType from '../../components/AdminProductType/AdminProductType';
+import { ADMIN_QUERY_KEYS } from '../../services/AdminQueryCache'
 
 const AdminPage = () => {
   const user = useSelector((state) => state?.user)
@@ -43,9 +44,9 @@ const AdminPage = () => {
 
   const queries = useQueries({
     queries: [
-      {queryKey: ['products'], queryFn: getAllProducts, staleTime: 1000 * 60},
-      {queryKey: ['users'], queryFn: getAllUsers, staleTime: 1000 * 60},
-      {queryKey: ['orders'], queryFn: getAllOrder, staleTime: 1000 * 60},
+      {queryKey: ADMIN_QUERY_KEYS.products, queryFn: getAllProducts, staleTime: 1000 * 60},
+      {queryKey: ADMIN_QUERY_KEYS.users, queryFn: getAllUsers, staleTime: 1000 * 60},
+      {queryKey: ADMIN_QUERY_KEYS.orders, queryFn: getAllOrder, staleTime: 1000 * 60},
     ]
   })
 

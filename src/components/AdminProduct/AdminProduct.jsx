@@ -17,6 +17,7 @@ import { useSelector } from 'react-redux'
 import ModalComponent from '../ModalComponent/ModalComponent'
 import ImportProductExcel from '../ImportExcelComponent/ImportExcelComponent'
 import { Input } from 'antd'
+import { ADMIN_QUERY_KEYS } from '../../services/AdminQueryCache'
 const { TextArea } = Input
 
 const AdminProduct = () => {
@@ -187,8 +188,8 @@ Cổng giao tiếp:`
   const { data: dataDeletedMany, isLoading: isLoadingDeletedMany, isSuccess: isSuccessDelectedMany, isError: isErrorDeletedMany } = mutationDeletedMany
 
 
-  const queryProduct = useQuery({ queryKey: ['products'], queryFn: getAllProducts })
-  const typeProduct = useQuery({ queryKey: ['type-product'], queryFn: fetchAllTypeProduct })
+  const queryProduct = useQuery({ queryKey: ADMIN_QUERY_KEYS.products, queryFn: getAllProducts })
+  const typeProduct = useQuery({ queryKey: ADMIN_QUERY_KEYS.typeProducts, queryFn: fetchAllTypeProduct })
   const { isLoading: isLoadingProducts, data: products } = queryProduct
   const renderAction = () => {
     return (

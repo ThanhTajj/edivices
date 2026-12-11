@@ -1,5 +1,10 @@
 import axios from "axios"
 import { axiosJWT } from "./UserService"
+import {
+  assertProductSearchKeyword,
+  getProductSearchKeywordError,
+  normalizeProductPagination
+} from '../utils/productSearch'
 
 const getProductTypeAuthHeaders = (access_token) => {
   if (!access_token) {
@@ -14,24 +19,42 @@ const getProductTypeAuthHeaders = (access_token) => {
 }
 
 export const getAllProduct = async (search, limit) => {
-  let url = `${process.env.REACT_APP_API_URL}/product/get-all?limit=${limit}`
+  const params = {}
 
-  if (search?.length > 0) {
-    url += `&filter=${search}`
+  if (search !== undefined) {
+    const filterError = getProductSearchKeywordError(search, { optional: true })
+    if (filterError) {
+      throw new TypeError(filterError)
+    }
+
+    if (search.trim()) {
+      params.filter = search
+    }
   }
 
-  const res = await axios.get(url)
+  if (limit !== undefined) {
+    params.limit = normalizeProductPagination(0, limit).limit
+  }
+
+  const res = await axios.get(
+    `${process.env.REACT_APP_API_URL}/product/get-all`,
+    { params }
+  )
   return res.data
 }
 
 export const getProductType = async (type, page = 0, limit = 10) => {
+  const pagination = normalizeProductPagination(page, limit)
+  if (typeof type !== 'string' || !type.trim()) {
+    throw new TypeError('type phải là chuỗi không rỗng')
+  }
+
   const res = await axios.get(
     `${process.env.REACT_APP_API_URL}/product/get-all`,
     {
       params: {
         type,
-        page,
-        limit
+        ...pagination
       }
     }
   )
@@ -114,6 +137,8 @@ export const updateProductType = async (id, data, access_token) => {
 }
 
 export const searchProduct = async (keyword) => {
+  assertProductSearchKeyword(keyword)
+
   const res = await axios.get(
     `${process.env.REACT_APP_API_URL}/product/get-all`,
     {

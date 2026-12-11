@@ -5,14 +5,28 @@ import ButtonComponent from '../../components/ButtonComponent/ButtonComponent'
 import imageLogo from '../../assets/images/logo-login.png'
 import { Image } from 'antd'
 import { useNavigate } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import * as UserService from '../../services/UserService'
 import { useMutationHooks } from '../../hooks/useMutationHook'
 import Loading from '../../components/LoadingComponent/Loading'
 import jwtDecode from 'jwt-decode'
 import { useDispatch } from 'react-redux'
-import { updateUser } from '../../redux/slides/userSlide'
-import { loadCart } from '../../redux/slides/orderSlide'
+import { resetUser, updateUser } from '../../redux/slides/userSlide'
+import { loadCart, resetOrder } from '../../redux/slides/orderSlide'
 import * as message from '../../components/Message/Message'
+
+const getLoginErrorMessage = (error) => {
+  if (error?.response?.status === 429) {
+    return 'Bạn đã thử đăng nhập quá nhiều lần. Vui lòng thử lại sau.'
+  }
+  if (!error?.response) {
+    return 'Không thể kết nối máy chủ. Vui lòng kiểm tra kết nối và thử lại.'
+  }
+  if (error.response.status >= 500) {
+    return 'Máy chủ đang gặp sự cố. Vui lòng thử lại sau.'
+  }
+  return 'Đăng nhập không thành công. Vui lòng kiểm tra email và mật khẩu.'
+}
 
 const SignInPage = () => {
   const [email, setEmail] = useState('')
@@ -20,19 +34,20 @@ const SignInPage = () => {
 
   const dispatch = useDispatch()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
 
   const mutation = useMutationHooks(
-    data => UserService.loginUser(data)
+    data => UserService.loginUser(data),
+    { retry: false }
   )
 
-  const {data, isPending, isSuccess} = mutation
+  const {data, isPending, isError, error} = mutation
 
   const decodeTokenSafe = (token) => {
     try {
       if (!token || token === 'undefined' || token === 'null') return null
       return jwtDecode(token)
-    } catch (error) {
-      console.log('Token decode error:', error)
+    } catch {
       return null
     }
   }
@@ -44,13 +59,16 @@ const SignInPage = () => {
     if (!data?.access_token) return
 
     UserService.persistAccessToken(data.access_token)
+    queryClient.clear()
+    dispatch(resetUser())
+    dispatch(resetOrder())
 
     const decoded = decodeTokenSafe(data.access_token)
 
     if (decoded?.id) {
       handleGetDetailsUser(decoded.id, data.access_token)
     }
-  }, [data])
+  }, [data, dispatch, queryClient])
 
   const handleGetDetailsUser = async (id, token) => {
     if (!token) return
@@ -65,7 +83,11 @@ const SignInPage = () => {
         navigate('/')
       }
     } catch (error) {
-      console.log('Get details error:', error)
+      UserService.clearAccessToken()
+      dispatch(resetUser())
+      dispatch(resetOrder())
+      queryClient.clear()
+      message.error('Không thể tải thông tin tài khoản. Vui lòng thử lại.')
     }
   }
 
@@ -117,7 +139,16 @@ const SignInPage = () => {
             onChange={(value) => setPassword(value)}
           />
 
-          {data?.status === 'ERR' && <span style={{ color: 'red'}}>{data?.message}</span>}
+          {data?.status === 'ERR' && (
+            <span role="alert" style={{ color: 'red' }}>
+              Đăng nhập không thành công. Vui lòng kiểm tra email và mật khẩu.
+            </span>
+          )}
+          {isError && (
+            <span role="alert" style={{ color: 'red' }}>
+              {getLoginErrorMessage(error)}
+            </span>
+          )}
           <Loading isLoading={isPending}>
             <ButtonComponent
               disabled={!email.length || !password.length}

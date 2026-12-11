@@ -3,17 +3,30 @@ import { useNavigate } from 'react-router-dom'
 import { useDebounce } from '../../hooks/useDebounce'
 import SearchResultComponent from './SearchResultComponent'
 import ButttonInputSearch from '../ButtonInputSearch/ButttonInputSearch'
+import {
+  getProductSearchKeywordError,
+  MAX_PRODUCT_SEARCH_KEYWORD_LENGTH
+} from '../../utils/productSearch'
 
 const SearchBoxComponent = () => {
   const [value, setValue] = useState('')
   const [open, setOpen] = useState(false)
+  const [searchError, setSearchError] = useState('')
   const searchDebounce = useDebounce(value, 500)
   const navigate = useNavigate()
 
   const handleSearch = () => {
     if (!value.trim()) return
+    const error = getProductSearchKeywordError(value)
+    if (error) {
+      setSearchError(error)
+      return
+    }
+
     setOpen(false)
-    navigate(`/product/search?keyword=${value}`)
+    setSearchError('')
+    const params = new URLSearchParams({ keyword: value })
+    navigate(`/product/search?${params.toString()}`)
   }
 
   return (
@@ -24,7 +37,13 @@ const SearchBoxComponent = () => {
         placeholder="Tìm sản phẩm..."
         value={value}
         onChange={(e) => {
-          setValue(e.target.value)
+          const nextValue = e.target.value
+          setValue(nextValue)
+          setSearchError(
+            nextValue.length > MAX_PRODUCT_SEARCH_KEYWORD_LENGTH
+              ? getProductSearchKeywordError(nextValue)
+              : ''
+          )
           setOpen(true)
         }}
         onFocus={() => {
@@ -40,7 +59,13 @@ const SearchBoxComponent = () => {
         colorButton="#0046ad"
       />
 
-      {open && searchDebounce && (
+      {searchError && (
+        <div role="alert" style={{ color: '#cf1322', padding: '4px 8px' }}>
+          {searchError}
+        </div>
+      )}
+
+      {open && searchDebounce && searchDebounce.length <= MAX_PRODUCT_SEARCH_KEYWORD_LENGTH && (
         <SearchResultComponent
           keyword={searchDebounce}
           onClose={() => setOpen(false)}

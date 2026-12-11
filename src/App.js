@@ -1,5 +1,5 @@
-import React, { Fragment, useEffect, useState } from 'react'
-import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import React, { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import DefaultComponent from './components/DefaultComponent/DefaultComponent'
 import { routes } from './routes'
@@ -12,37 +12,134 @@ import { resetOrder } from './redux/slides/orderSlide'
 import Loading from './components/LoadingComponent/Loading'
 import ScrollToTop from './components/ScrollToTop/ScrollToTop'
 import * as message from './components/Message/Message'
+import { purgeAdminQueryCache } from './services/AdminQueryCache'
+import AdminGuard from './routes/AdminGuard'
 
-// Nếu là admin và không ở admin panel thì redirect thẳng vào /system/admin
-const AdminGuard = ({ children }) => {
+const SessionLifecycle = ({ onRefreshFailure }) => {
+  const dispatch = useDispatch()
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const user = useSelector((state) => state.user)
-  const location = useLocation()
-  const adminPath = '/system/admin'
-  const isAdminRoute = location.pathname.startsWith(adminPath)
-  const isAuthRoute = location.pathname === '/sign-in' || location.pathname === '/sign-up'
+  const userRef = useRef(user)
 
-  if (user?.isAdmin && !isAdminRoute && !isAuthRoute) {
-    return <Navigate to={adminPath} replace />
-  }
-  return children
+  useEffect(() => {
+    userRef.current = user
+  }, [user])
+
+  const handleUserRevalidated = useCallback(async (latestUser, accessToken, { broadcast = true } = {}) => {
+    const currentUser = userRef.current
+    const latestUserId = latestUser?._id || latestUser?.id
+    const accountChanged = Boolean(currentUser?.id && latestUserId && currentUser.id !== latestUserId)
+    const sameAccount = Boolean(currentUser?.id && latestUserId && currentUser.id === latestUserId)
+    const nextIsAdmin = Boolean(latestUser?.isAdmin)
+    const roleChanged = sameAccount && currentUser.isAdmin !== nextIsAdmin
+    const adminRevoked = sameAccount && currentUser.isAdmin && !nextIsAdmin
+
+    if (accountChanged) {
+      queryClient.clear()
+      dispatch(resetOrder())
+    }
+
+    dispatch(updateUser({ ...latestUser, _id: latestUserId, access_token: accessToken }))
+    userRef.current = {
+      ...currentUser,
+      ...latestUser,
+      id: latestUserId || currentUser?.id,
+      isAdmin: nextIsAdmin,
+      access_token: accessToken
+    }
+
+    if (adminRevoked) {
+      await purgeAdminQueryCache(queryClient)
+      navigate('/', { replace: true })
+    }
+
+    if (roleChanged && broadcast) {
+      UserService.notifySessionChange()
+    }
+  }, [dispatch, navigate, queryClient])
+
+  const failClosedOnRoleRevalidation = useCallback(async (error) => {
+    const currentUser = userRef.current
+    if (currentUser?.isAdmin) {
+      dispatch(updateUser({ _id: currentUser.id, isAdmin: false }))
+      userRef.current = { ...currentUser, isAdmin: false }
+    }
+    await purgeAdminQueryCache(queryClient)
+    navigate('/', { replace: true })
+    message.error(error?.message || 'Không thể xác minh quyền quản trị. Vui lòng thử lại.')
+  }, [dispatch, navigate, queryClient])
+
+  const revalidateCurrentSession = useCallback(async () => {
+    if (localStorage.getItem(UserService.AUTH_LOGGED_OUT_KEY) === 'true') {
+      return
+    }
+    const accessToken = localStorage.getItem('access_token')
+    if (!accessToken) {
+      return
+    }
+
+    try {
+      const latestUser = await UserService.getCurrentUserDetails(accessToken)
+      await handleUserRevalidated(latestUser, accessToken, { broadcast: false })
+    } catch (error) {
+      await failClosedOnRoleRevalidation(error)
+    }
+  }, [failClosedOnRoleRevalidation, handleUserRevalidated])
+
+  useEffect(() => {
+    const uninstallLogoutListener = UserService.setupLogoutStorageListener(() => {
+      dispatch(resetUser())
+      dispatch(resetOrder())
+      queryClient.clear()
+      navigate('/sign-in', { replace: true })
+    })
+    const uninstallSessionListener = UserService.setupSessionChangeStorageListener(revalidateCurrentSession)
+    const uninstallInterceptors = UserService.setupAuthInterceptors(dispatch, onRefreshFailure, {
+      getCurrentUser: () => userRef.current,
+      onUserRevalidated: handleUserRevalidated,
+      onRevalidationFailure: failClosedOnRoleRevalidation
+    })
+
+    return () => {
+      uninstallLogoutListener()
+      uninstallSessionListener()
+      uninstallInterceptors()
+    }
+  }, [
+    dispatch,
+    failClosedOnRoleRevalidation,
+    handleUserRevalidated,
+    navigate,
+    onRefreshFailure,
+    queryClient,
+    revalidateCurrentSession
+  ])
+
+  return null
 }
 
 function App() {
   const dispatch = useDispatch();
   const queryClient = useQueryClient()
   const [isLoading, setIsLoading] = useState(true)
+  const [sessionError, setSessionError] = useState(false)
+  const user = useSelector((state) => state.user)
+
+  const handleRefreshFailure = useCallback(() => {
+    dispatch(resetOrder())
+    queryClient.clear()
+    setSessionError(true)
+  }, [dispatch, queryClient])
 
   useEffect(() => {
-    const uninstallInterceptors = UserService.setupAuthInterceptors(dispatch, () => {
-      dispatch(resetOrder())
-      queryClient.clear()
-    })
-
     const init = async () => {
       try {
         if (localStorage.getItem(UserService.AUTH_LOGGED_OUT_KEY) === 'true') {
           localStorage.removeItem('access_token')
           dispatch(resetUser())
+          dispatch(resetOrder())
+          queryClient.clear()
           return
         }
 
@@ -56,21 +153,17 @@ function App() {
             throw new Error('Refresh response did not contain a valid access token')
           }
           UserService.persistAccessToken(token)
-          dispatch(updateUser({ access_token: token }))
         }
 
-        const response = await UserService.getDetailsUser(decoded.id, token)
-        if (response?.status !== 'OK' || !response?.data) {
-          throw new Error('Unable to restore the user session')
-        }
-        dispatch(updateUser({ ...response.data, access_token: token }))
+        const currentUser = await UserService.getCurrentUserDetails(token)
+        dispatch(updateUser({ ...currentUser, access_token: token }))
       } catch (error) {
-        if (error.response?.status === 401) {
-          UserService.clearAccessToken()
-          dispatch(resetUser())
-          dispatch(resetOrder())
-          queryClient.clear()
-        } else {
+        UserService.clearAccessToken()
+        dispatch(resetUser())
+        dispatch(resetOrder())
+        queryClient.clear()
+        setSessionError(true)
+        if (error.response?.status !== 401) {
           message.error('Không thể khôi phục phiên đăng nhập. Vui lòng thử lại.')
         }
       } finally {
@@ -79,7 +172,6 @@ function App() {
     }
 
     init()
-    return uninstallInterceptors
   }, [dispatch, queryClient])
 
   const decodeTokenSafe = (token) => {
@@ -99,22 +191,27 @@ function App() {
         </div>
       ) : (
         <Router>
+          <SessionLifecycle onRefreshFailure={handleRefreshFailure} />
           <ScrollToTop />
-          <Routes>
-            {routes.map((route) => {
-              const Page = route.page
-              const Layout = route.isShowHeader ? DefaultComponent : Fragment
-              return (
-                <Route key={route.path} path={route.path} element={
-                  <AdminGuard>
-                    <Layout>
-                      <Page />
-                    </Layout>
-                  </AdminGuard>
-                } />
-              )
-            })}
-          </Routes>
+          {sessionError && !user?.access_token
+            ? <Navigate to="/sign-in" replace />
+            : (
+              <Routes>
+                {routes.map((route) => {
+                  const Page = route.page
+                  const Layout = route.isShowHeader ? DefaultComponent : Fragment
+                  return (
+                    <Route key={route.path} path={route.path} element={
+                      <AdminGuard>
+                        <Layout>
+                          <Page />
+                        </Layout>
+                      </AdminGuard>
+                    } />
+                  )
+                })}
+              </Routes>
+            )}
         </Router>
       )}
     </div>

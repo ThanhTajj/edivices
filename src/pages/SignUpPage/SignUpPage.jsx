@@ -5,14 +5,15 @@ import ButtonComponent from '../../components/ButtonComponent/ButtonComponent'
 import imageLogo from '../../assets/images/logo-login.png'
 import { Image } from 'antd'
 import { useNavigate } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import * as UserService from '../../services/UserService'
 import { useMutationHooks } from '../../hooks/useMutationHook'
 import Loading from '../../components/LoadingComponent/Loading'
 import * as message from '../../components/Message/Message'
 import { useDispatch } from 'react-redux'
 import jwtDecode from 'jwt-decode'
-import { loadCart } from '../../redux/slides/orderSlide'
-import { updateUser } from '../../redux/slides/userSlide'
+import { loadCart, resetOrder } from '../../redux/slides/orderSlide'
+import { resetUser, updateUser } from '../../redux/slides/userSlide'
 
 const SignUpPage = () => {
   const [email, setEmail] = useState('')
@@ -21,6 +22,7 @@ const SignUpPage = () => {
 
   const navigate = useNavigate()
   const dispatch = useDispatch()
+  const queryClient = useQueryClient()
 
   const mutation = useMutationHooks(
     data => UserService.signupUser(data)
@@ -32,8 +34,7 @@ const SignUpPage = () => {
     try {
       if (!token || token === 'undefined' || token === 'null') return null
       return jwtDecode(token)
-    } catch (error) {
-      console.log('Token decode error:', error)
+    } catch {
       return null
     }
   }
@@ -47,18 +48,29 @@ const SignUpPage = () => {
     if (data?.status === 'OK' && data?.access_token) {
       message.success('Đăng ký thành công!')
       UserService.persistAccessToken(data.access_token)
+      queryClient.clear()
+      dispatch(resetUser())
+      dispatch(resetOrder())
       const decoded = decodeTokenSafe(data.access_token)
       if (decoded?.id) {
         handleGetDetailsUser(decoded.id, data.access_token)
       }
     }
-  }, [data])
+  }, [data, dispatch, queryClient])
 
   const handleGetDetailsUser = async (id, token) => {
-    const res = await UserService.getDetailsUser(id, token)
-    dispatch(updateUser({ ...res?.data, access_token: token }))
-    dispatch(loadCart({ userId: id }))
-    navigate('/')
+    try {
+      const res = await UserService.getDetailsUser(id, token)
+      dispatch(updateUser({ ...res?.data, access_token: token }))
+      dispatch(loadCart({ userId: id }))
+      navigate('/')
+    } catch {
+      UserService.clearAccessToken()
+      dispatch(resetUser())
+      dispatch(resetOrder())
+      queryClient.clear()
+      message.error('Không thể tải thông tin tài khoản. Vui lòng thử lại.')
+    }
   }
 
   const handleNavigateSignIn = () => {

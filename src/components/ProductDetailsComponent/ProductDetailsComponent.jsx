@@ -20,12 +20,18 @@ const { TextArea } = Input
 import CardComponent from '../CardComponent/CardComponent'
 import defaultAvatar from '../../assets/images/default-avatar.jfif'
 
+const isReviewByUser = (review, userId) =>
+    Boolean(
+        userId &&
+        review?.user &&
+        String(review.user?._id || review.user) === String(userId)
+    )
+
 const ProductDetailsComponent = ({ idProduct }) => {
     const [myComment, setMyComment] = useState("")
     const [numProduct, setNumProduct] = useState(1)
     const user = useSelector((state) => state.user)
     const order = useSelector((state) => state.order)
-    const [errorLimitOrder, setErrorLimitOrder] = useState(false)
     const [myRating, setMyRating] = useState(0)
     const navigate = useNavigate()
     const location = useLocation()
@@ -37,27 +43,88 @@ const ProductDetailsComponent = ({ idProduct }) => {
         return res.data
     }
     const { isLoading, data: productDetails, refetch } = useQuery(['product-details', idProduct], fetchGetDetailsProduct, { enabled: !!idProduct })
+    const hasEnoughStock = React.useMemo(() => {
+        const quantityInCart = Number(
+            order?.orderItems?.find((item) => item.product === productDetails?._id)?.amount ?? 0
+        )
+        const requestedQuantity = Number(numProduct)
+        const availableStock = Number(productDetails?.countInStock ?? 0)
+
+        return (
+            Number.isFinite(quantityInCart) &&
+            Number.isFinite(requestedQuantity) &&
+            Number.isFinite(availableStock) &&
+            requestedQuantity >= 1 &&
+            availableStock > 0 &&
+            quantityInCart + requestedQuantity <= availableStock
+        )
+    }, [order, productDetails, numProduct])
+    const errorLimitOrder = Boolean(productDetails && !hasEnoughStock)
+
+    const handleSubmitReview = () => {
+        if (!user?.access_token) {
+            navigate('/sign-in', { state: location?.pathname })
+            return
+        }
+
+        if (!myRating) {
+            message.warning('Vui lòng chọn số sao trước khi gửi đánh giá')
+            return
+        }
+
+        const prevRating = existingReview?.rating ?? 0
+        const prevComment = existingReview?.comment ?? ''
+
+        Modal.confirm({
+            title: existingReview ? 'Xác nhận cập nhật đánh giá' : 'Xác nhận đánh giá',
+            content: `Bạn có chắc muốn ${existingReview ? 'cập nhật' : 'gửi'} đánh giá ${myRating} sao không?`,
+            okText: 'Đồng ý',
+            cancelText: 'Huỷ',
+            onOk: () => {
+                mutationUpdate.mutate({
+                    id: idProduct,
+                    token: user?.access_token,
+                    rating: myRating,
+                    comment: myComment
+                }, {
+                    onSuccess: (data) => {
+                        if (data?.status === 'OK') {
+                            message.success(existingReview ? 'Cập nhật đánh giá thành công' : 'Đánh giá thành công')
+                            refetch()
+                        } else {
+                            message.error(data?.message || 'Đánh giá thất bại')
+                            setMyRating(prevRating)
+                            setMyComment(prevComment)
+                        }
+                    },
+                    onError: () => {
+                        message.error('Đánh giá thất bại')
+                        setMyRating(prevRating)
+                        setMyComment(prevComment)
+                    }
+                })
+            }
+        })
+    }
+
+    const existingReview = React.useMemo(() => {
+        if (!productDetails?.ratedUsers || !user?.id) return null
+        return productDetails.ratedUsers.find((review) => isReviewByUser(review, user?.id)) || null
+    }, [productDetails, user?.id])
 
     const onChange = (value) => {
         setNumProduct(Number(value))
     }
 
     useEffect(() => {
-        if (productDetails?.rating) {
-            setMyRating(productDetails?.rating)
-        }
-    }, [productDetails])
-
-    useEffect(() => {
-        const orderRedux = order?.orderItems?.find(
-            (item) => item.product === productDetails?._id
-        )
-        if ((orderRedux?.amount + numProduct) <= orderRedux?.countInStock || (!orderRedux && productDetails?.countInStock > 0)) {
-            setErrorLimitOrder(false)
+        if (existingReview) {
+            setMyRating(existingReview.rating ?? 0)
+            setMyComment(existingReview.comment ?? '')
         } else {
-            setErrorLimitOrder(true)
+            setMyRating(0)
+            setMyComment('')
         }
-    }, [numProduct, order, productDetails])
+    }, [existingReview])
 
     const handleChangeCount = (type, limited) => {
         if (type === 'increase') {
@@ -89,7 +156,7 @@ const ProductDetailsComponent = ({ idProduct }) => {
     // Query kiểm tra user đã mua sản phẩm này chưa (đơn hàng DELIVERED)
     const { data: userOrders } = useQuery(
         ['user-orders-check', user?.id],
-        () => OrderService.getOrderByUserId(user.id, user.access_token),
+        () => OrderService.getOrderByUserId(user?.id, user?.access_token),
         { enabled: !!user?.id && !!user?.access_token }
     )
 
@@ -104,51 +171,24 @@ const ProductDetailsComponent = ({ idProduct }) => {
 
     const handleDeleteReview = (reviewId) => {
         mutationDelete.mutate(
-            { id: idProduct, reviewId, token: user.access_token },
+            { id: idProduct, reviewId, token: user?.access_token },
             {
-                onSuccess: () => {
+                onSuccess: (data) => {
+                    if (data?.status !== 'OK') {
+                        message.error(data?.message || 'Xoá đánh giá thất bại')
+                        return
+                    }
+
                     message.success("Đã xoá đánh giá")
+                    setMyRating(0)
+                    setMyComment('')
                     refetch()
+                },
+                onError: (error) => {
+                    message.error(error?.response?.data?.message || 'Xoá đánh giá thất bại')
                 }
             }
         )
-    }
-
-    const handleRateChange = (value) => {
-        if (!user?.access_token) {
-            navigate('/sign-in', { state: location?.pathname })
-            return
-        }
-
-        Modal.confirm({
-            title: 'Xác nhận đánh giá',
-            content: `Bạn có chắc muốn đánh giá ${value} sao không?`,
-            okText: 'Đồng ý',
-            cancelText: 'Huỷ',
-            onOk: () => {
-                setMyRating(value)
-                mutationUpdate.mutate({
-                    id: idProduct,
-                    token: user.access_token,
-                    rating: value,
-                    comment: myComment
-                }, {
-                    onSuccess: (data) => {
-                        if (data?.status === 'OK') {
-                            message.success("Đánh giá thành công")
-                            refetch()
-                        } else {
-                            message.error(data?.message || "Đánh giá thất bại")
-                            setMyRating(productDetails?.rating)
-                        }
-                    },
-                    onError: () => {
-                        message.error("Đánh giá thất bại")
-                        setMyRating(productDetails?.rating)
-                    }
-                })
-            }
-        })
     }
 
     const handleChangeAddress = () => {
@@ -162,48 +202,38 @@ const ProductDetailsComponent = ({ idProduct }) => {
     const handleAddOrderProduct = () => {
         if (!user?.id) {
             navigate('/sign-in', { state: location?.pathname })
-        } else {
-            const orderRedux = order?.orderItems?.find((item) => item.product === productDetails?._id)
-            if ((orderRedux?.amount + numProduct) <= orderRedux?.countInStock || (!orderRedux && productDetails?.countInStock > 0)) {
-                dispatch(addOrderProduct({
-                    orderItem: {
-                        name: productDetails?.name,
-                        amount: numProduct,
-                        image: productDetails?.image,
-                        price: productDetails?.price,
-                        product: productDetails?._id,
-                        discount: productDetails?.discount,
-                        countInStock: productDetails?.countInStock
-                    }, userId: user.id
-                }))
-                message.success('Đã thêm vào giỏ hàng')
-            } else {
-                setErrorLimitOrder(true)
-            }
+        } else if (hasEnoughStock) {
+            dispatch(addOrderProduct({
+                orderItem: {
+                    name: productDetails?.name,
+                    amount: numProduct,
+                    image: productDetails?.image,
+                    price: productDetails?.price,
+                    product: productDetails?._id,
+                    discount: productDetails?.discount,
+                    countInStock: productDetails?.countInStock
+                }, userId: user?.id
+            }))
+            message.success('Đã thêm vào giỏ hàng')
         }
     }
 
     const handleBuyNow = () => {
         if (!user?.id) {
             navigate('/sign-in', { state: location?.pathname })
-        } else {
-            const orderRedux = order?.orderItems?.find((item) => item.product === productDetails?._id)
-            if ((orderRedux?.amount + numProduct) <= orderRedux?.countInStock || (!orderRedux && productDetails?.countInStock > 0)) {
-                dispatch(addOrderProduct({
-                    orderItem: {
-                        name: productDetails?.name,
-                        amount: numProduct,
-                        image: productDetails?.image,
-                        price: productDetails?.price,
-                        product: productDetails?._id,
-                        discount: productDetails?.discount,
-                        countInStock: productDetails?.countInStock
-                    }, userId: user.id
-                }))
-                navigate('/order')
-            } else {
-                setErrorLimitOrder(true)
-            }
+        } else if (hasEnoughStock) {
+            dispatch(addOrderProduct({
+                orderItem: {
+                    name: productDetails?.name,
+                    amount: numProduct,
+                    image: productDetails?.image,
+                    price: productDetails?.price,
+                    product: productDetails?._id,
+                    discount: productDetails?.discount,
+                    countInStock: productDetails?.countInStock
+                }, userId: user?.id
+            }))
+            navigate('/order')
         }
     }
 
@@ -218,14 +248,14 @@ const ProductDetailsComponent = ({ idProduct }) => {
         const mine = []
         const others = []
         productDetails.ratedUsers.forEach(r => {
-            if (r.user?._id === user.id) {
+            if (isReviewByUser(r, user?.id)) {
                 mine.push(r)
             } else {
                 others.push(r)
             }
         })
         return [...mine, ...others]
-    }, [productDetails, user.id])
+    }, [productDetails, user?.id])
 
     const fetchRelatedProducts = async () => {
         const res = await ProductService.getProductType(productDetails?.type?._id)
@@ -281,9 +311,8 @@ const ProductDetailsComponent = ({ idProduct }) => {
                         </span>
                         <Rate
                             allowHalf
-                            defaultValue={productDetails?.rating}
                             value={myRating}
-                            onChange={hasBought ? handleRateChange : undefined}
+                            onChange={hasBought ? (value) => setMyRating(value) : undefined}
                             disabled={!hasBought}
                             style={{ opacity: hasBought ? 1 : 0.5 }}
                         />
@@ -291,13 +320,29 @@ const ProductDetailsComponent = ({ idProduct }) => {
                         <WrapperStyleTextSell> | Tồn kho {productDetails?.countInStock}</WrapperStyleTextSell>
                     </div>
                     {hasBought ? (
-                        <TextArea
-                            rows={3}
-                            placeholder="Viết nhận xét của bạn..."
-                            value={myComment}
-                            onChange={(e) => setMyComment(e.target.value)}
-                            style={{ marginTop: 10 }}
-                        />
+                        <div style={{ marginTop: 10 }}>
+                            <TextArea
+                                rows={3}
+                                placeholder="Viết nhận xét của bạn..."
+                                value={myComment}
+                                onChange={(e) => setMyComment(e.target.value)}
+                            />
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+                                <Button
+                                    type="primary"
+                                    onClick={handleSubmitReview}
+                                    loading={mutationUpdate.isLoading}
+                                    disabled={
+                                        !myRating ||
+                                        (existingReview &&
+                                            myRating === existingReview.rating &&
+                                            myComment.trim() === (existingReview.comment ?? '').trim())
+                                    }
+                                >
+                                    {existingReview ? 'Cập nhật đánh giá' : 'Gửi đánh giá'}
+                                </Button>
+                            </div>
+                        </div>
                     ) : (
                         <div style={{
                             marginTop: 10,
@@ -373,7 +418,7 @@ const ProductDetailsComponent = ({ idProduct }) => {
                                 textButton={'Thêm vào giỏ hàng'}
                                 styleTextButton={{ color: 'rgb(13, 92, 182)', fontSize: '15px', fontWeight: '700' }}
                             ></ButtonComponent>
-                            {errorLimitOrder && <div style={{ color: 'red', textAlign: 'center', marginTop: '4px' }}>Sản phẩm đã hết hàng!</div>}
+                            {errorLimitOrder && <div style={{ color: 'red', textAlign: 'center', marginTop: '4px' }}>Số lượng vượt quá tồn kho!</div>}
                         </div>
                         <div>
                             <ButtonComponent
@@ -392,7 +437,8 @@ const ProductDetailsComponent = ({ idProduct }) => {
                         </div>
                     </div>
                 </Col>
-                <Row gutter={16} style={{ marginTop: 20 }}>
+                <Col span={24}>
+                    <Row gutter={16} style={{ marginTop: 20 }}>
                     <Col span={15}>
                         <div style={{ fontWeight: 700, marginBottom: 12 }}>
                             <div>Thông tin sản phẩm</div>
@@ -434,7 +480,7 @@ const ProductDetailsComponent = ({ idProduct }) => {
                             Danh sách đánh giá ({productDetails?.ratedUsers?.length})
                         </div>
                         {sortedReviews.map(r => {
-                            const isMine = r.user?._id === user.id
+                            const isMine = isReviewByUser(r, user?.id)
                             return (
                                 <div
                                     key={r._id}
@@ -498,6 +544,7 @@ const ProductDetailsComponent = ({ idProduct }) => {
                         </Row>
                     </Col>
                 </Row>
+                </Col>
             </Row >
         </Loading>
     )

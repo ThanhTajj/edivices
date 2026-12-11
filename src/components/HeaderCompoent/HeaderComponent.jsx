@@ -1,5 +1,5 @@
-import { Badge, Popover } from 'antd'
-import React, { useState, useEffect } from 'react'
+import { Badge, Col, Popover } from 'antd'
+import React, { useState, useEffect, useRef } from 'react'
 import { WrapperContentPopup, WrapperHeader, WrapperHeaderAccount, WrapperTextHeader, WrapperNavLinks, NavLink, WrapperRight } from './style'
 import {
   UserOutlined,
@@ -13,6 +13,7 @@ import Loading from '../LoadingComponent/Loading';
 import { resetOrder } from '../../redux/slides/orderSlide';
 import * as message from '../Message/Message'
 import { useQueryClient } from '@tanstack/react-query'
+import SearchBoxComponent from '../SearchBoxComponent/SearchBoxComponent';
 
 const HeaderComponent = ({ isHiddenSearch = false, isHiddenCart = false }) => {
   const navigate = useNavigate()
@@ -25,6 +26,8 @@ const HeaderComponent = ({ isHiddenSearch = false, isHiddenCart = false }) => {
   const [isOpenPopup, setIsOpenPopup] = useState(false)
   const order = useSelector((state) => state.order)
   const [loading, setLoading] = useState(false)
+  const [showSearch, setShowSearch] = useState(false)
+  const searchRef = useRef(null)
 
   const handleNavigateLogin = () => {
     navigate('/sign-in')
@@ -53,6 +56,17 @@ const HeaderComponent = ({ isHiddenSearch = false, isHiddenCart = false }) => {
     setUserAvatar(user?.avatar)
     setLoading(false)
   }, [user?.name, user?.avatar])
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (searchRef.current && !searchRef.current.contains(e.target)) {
+        setShowSearch(false)
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
 
   const content = (
     <div>
@@ -89,9 +103,17 @@ const HeaderComponent = ({ isHiddenSearch = false, isHiddenCart = false }) => {
         <WrapperTextHeader to='/'>
           Edivices
         </WrapperTextHeader>
-
+        {!isHiddenSearch && (
+          <Col span={11}>
+            <div style={{ position: 'relative' }} ref={searchRef}>
+              <SearchBoxComponent
+                show={showSearch}
+                setShow={setShowSearch}
+              />
+            </div>
+          </Col>
+        )}
         <WrapperNavLinks>
-          <NavLink active={location.pathname === '/'} onClick={() => navigate('/')}>Trang chủ</NavLink>
           <NavLink active={location.pathname === '/products'} onClick={() => navigate('/products')}>Sản phẩm</NavLink>
         </WrapperNavLinks>
 

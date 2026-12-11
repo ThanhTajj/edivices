@@ -16,6 +16,7 @@ import { useMutationHooks } from '../../hooks/useMutationHook'
 import * as UserService from '../../services/UserService'
 import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query'
 import { DeleteOutlined, EditOutlined, SearchOutlined } from '@ant-design/icons'
+import { ADMIN_QUERY_KEYS } from '../../services/AdminQueryCache'
 
 const AdminUser = () => {
   const [rowSelected, setRowSelected] = useState('')
@@ -61,7 +62,7 @@ const AdminUser = () => {
   const handleDelteManyUsers = (ids) => {
     mutationDeletedMany.mutate({ ids: ids, token: user?.access_token }, {
       onSettled: () => {
-        queryClient.invalidateQueries(['users'])
+        queryClient.invalidateQueries(ADMIN_QUERY_KEYS.users)
       }
     })
   }
@@ -122,8 +123,8 @@ const AdminUser = () => {
   }, [isSuccessUpdated])
 
   const queryClient = useQueryClient()
-  const users = queryClient.getQueryData(['users'])
-  const isFetchingUser = useIsFetching(['users'])
+  const users = queryClient.getQueryData(ADMIN_QUERY_KEYS.users)
+  const isFetchingUser = useIsFetching(ADMIN_QUERY_KEYS.users)
   const renderAction = () => {
     return (
       <div>
@@ -304,7 +305,7 @@ const AdminUser = () => {
   const handleDeleteUser = () => {
     mutationDeleted.mutate({ id: rowSelected, token: user?.access_token }, {
       onSettled: () => {
-        queryClient.invalidateQueries(['users'])
+        queryClient.invalidateQueries(ADMIN_QUERY_KEYS.users)
       }
     })
   }
@@ -333,7 +334,7 @@ const AdminUser = () => {
   const onUpdateUser = () => {
     mutationUpdate.mutate({ id: rowSelected, token: user?.access_token, ...stateUserDetails }, {
       onSettled: () => {
-        queryClient.invalidateQueries(['users'])
+        queryClient.invalidateQueries(ADMIN_QUERY_KEYS.users)
       }
     })
   }

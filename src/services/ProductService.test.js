@@ -3,6 +3,7 @@ import {
   createProductType,
   deleteManyProductType,
   deleteProductType,
+  deleteReview,
   updateProductType,
   updateTypeSortSetting
 } from "./ProductService"
@@ -93,5 +94,24 @@ describe("product type mutations", () => {
       "http://api.test/product/delete-type/type-id",
       { headers: {} }
     )
+  })
+
+  test("deletes a review with the authenticated request and returns the API response", async () => {
+    const response = { status: "OK" }
+    axiosJWT.delete.mockResolvedValue({ data: response })
+
+    await expect(deleteReview("product-id", "review-id", accessToken)).resolves.toEqual(response)
+
+    expect(axiosJWT.delete).toHaveBeenCalledWith(
+      "http://api.test/product/review/product-id",
+      { headers: { token: `Bearer ${accessToken}` } }
+    )
+  })
+
+  test("propagates review deletion API rejections", async () => {
+    const requestError = new Error("Request failed")
+    axiosJWT.delete.mockRejectedValue(requestError)
+
+    await expect(deleteReview("product-id", "review-id", accessToken)).rejects.toBe(requestError)
   })
 })
